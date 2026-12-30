@@ -18,6 +18,9 @@ declare
   v_i integer;
   v_attempt integer;
   v_count integer;
+  v_table uuid;
+  v_reservation uuid;
+  v_date date;
 begin
   insert into auth.users(id) values (v_staff);
   insert into public.staff_users(user_id) values (v_staff);
@@ -117,6 +120,54 @@ begin
     or exists (select 1 from public.loyalty_events where card_id = v_new_card)
     or not exists (select 1 from public.loyalty_wallet_revocations where wallet_object_id = v_new_object) then
     raise exception 'Cascade o coda revoche non corretta';
+  end if;
+
+  if has_function_privilege('anon', 'public.delete_loyalty_card(uuid,uuid)', 'EXECUTE')
+    or has_function_privilege('authenticated', 'public.delete_loyalty_card(uuid,uuid)', 'EXECUTE')
+    or not has_function_privilege('service_role', 'public.delete_loyalty_card(uuid,uuid)', 'EXECUTE') then
+    raise exception 'Permessi eliminazione carta non corretti';
+  end if;
+  v_result := public.create_loyalty_card(v_phone, 'Cliente Verifica', null, '123456789', true);
+  v_card := (v_result->>'id')::uuid;
+  v_object := v_result->>'wallet_object_id';
+  select customer_id into v_customer from public.loyalty_cards where id = v_card;
+  insert into public.tables(name, capacity, shape, pos_x, pos_y)
+    values ('Verifica fedeltà ' || v_card::text, 4, 'round', 50, 50) returning id into v_table;
+  v_date := (now() at time zone 'Europe/Rome')::date + 7
+    + ((2 - extract(isodow from now() at time zone 'Europe/Rome')::integer + 7) % 7);
+  insert into public.reservations(date, service, arrival_time, party_size, name, phone, table_id, customer_id, status, source)
+    values (v_date, 'pranzo', '13:00', 2, 'Cliente Verifica', v_phone, v_table, v_customer, 'confermata', 'staff')
+    returning id into v_reservation;
+  perform public.add_loyalty_stamp(v_card, v_staff, 12, 6);
+  v_sync := public.begin_loyalty_sync(v_card);
+  v_rejected := false;
+  begin
+    perform public.delete_loyalty_card(v_card, v_staff);
+  exception when sqlstate '40001' then v_rejected := true;
+  end;
+  if not v_rejected or not exists (select 1 from public.loyalty_cards where id = v_card) then
+    raise exception 'Eliminazione durante sincronizzazione consentita';
+  end if;
+  perform public.finish_loyalty_sync(v_card, (v_sync->>'token')::uuid, (v_sync->>'version')::integer, true);
+  v_rejected := false;
+  begin
+    perform public.delete_loyalty_card(v_card, pg_catalog.gen_random_uuid());
+  exception when sqlstate '22023' then v_rejected := true;
+  end;
+  if not v_rejected then raise exception 'Eliminazione da utente non staff consentita'; end if;
+  v_result := public.delete_loyalty_card(v_card, v_staff);
+  if v_result->>'wallet_object_id' <> v_object
+    or not exists (select 1 from public.customers where id = v_customer)
+    or not exists (select 1 from public.reservations where id = v_reservation and customer_id = v_customer)
+    or exists (select 1 from public.loyalty_cards where id = v_card)
+    or exists (select 1 from public.loyalty_events where card_id = v_card)
+    or not exists (select 1 from public.loyalty_wallet_revocations where wallet_object_id = v_object and done_at is null) then
+    raise exception 'Eliminazione carta o coda revoche non corretta';
+  end if;
+  v_result := public.create_loyalty_card(v_phone, 'Cliente Verifica', null, '123456789', true);
+  if (v_result->>'id')::uuid = v_card
+    or not exists (select 1 from public.loyalty_cards where id = (v_result->>'id')::uuid and customer_id = v_customer) then
+    raise exception 'Nuova iscrizione non consentita o cliente modificato';
   end if;
 end;
 $$;

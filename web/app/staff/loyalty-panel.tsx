@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import styles from "./staff.module.css";
 
 type Card = { id: string; stamps: number; rewards_redeemed: number; wallet_sync_error: string | null };
-type Action = "stamp" | "redeem" | "link" | "sync" | "replace";
+type Action = "stamp" | "redeem" | "link" | "sync" | "replace" | "delete";
 
 export default function LoyaltyPanel({ client, customerId }: { client: SupabaseClient; customerId: string }) {
   const [card, setCard] = useState<Card | null>(null);
@@ -55,6 +55,7 @@ export default function LoyaltyPanel({ client, customerId }: { client: SupabaseC
   async function perform(action: Action) {
     if (!card || busy) return;
     if (action === "replace" && !window.confirm("Hai verificato il cliente? La vecchia carta sarà disattivata.")) return;
+    if (action === "delete" && !window.confirm("Eliminare definitivamente la carta, i timbri e lo storico? Il cliente e le prenotazioni resteranno. La carta Wallet sarà disattivata.")) return;
     setBusy(true);
     setMessage("");
     try {
@@ -78,6 +79,10 @@ export default function LoyaltyPanel({ client, customerId }: { client: SupabaseC
         setMessage(data.synced ? "Carta sincronizzata." : "Carta non aggiornata. Riprova.");
       } else if (action === "replace" && !data.revoked) {
         setMessage("Carta sostituita, ma disattivazione della vecchia in attesa. Verifica la coda revoche nel database.");
+      } else if (action === "delete") {
+        if (data.deleted !== true || typeof data.revoked !== "boolean") throw new Error("Risposta eliminazione non valida");
+        setMessage(data.revoked ? "Carta eliminata e pass Wallet disattivato."
+          : "Carta eliminata, ma disattivazione Wallet in attesa. Verifica la coda revoche nel database.");
       } else {
         setMessage(data.synced ? "Operazione salvata e carta aggiornata."
           : "Operazione salvata, ma carta non aggiornata. Usa Risincronizza.");
@@ -100,6 +105,7 @@ export default function LoyaltyPanel({ client, customerId }: { client: SupabaseC
         <button className={styles.secondaryButton} disabled={busy} onClick={() => perform("link")}>Copia link carta</button>
         {card.wallet_sync_error && <button className={styles.secondaryButton} disabled={busy} onClick={() => perform("sync")}>Risincronizza</button>}
         <button className={styles.secondaryButton} disabled={busy} onClick={() => perform("replace")}>Sostituisci carta</button>
+        <button className={styles.secondaryButton} disabled={busy} onClick={() => perform("delete")}>Elimina carta</button>
       </div>
     </>}
     {message && <p role="status">{message}</p>}

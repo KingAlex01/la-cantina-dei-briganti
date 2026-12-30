@@ -47,6 +47,7 @@ test.after(() => { process.env = savedEnv; delete globalThis.loyaltyTest; });
 const publicRoute = await import("../app/api/public/loyalty/route.ts");
 const stampRoute = await import("../app/api/staff/loyalty/stamp/route.ts");
 const redeemRoute = await import("../app/api/staff/loyalty/redeem/route.ts");
+const deleteRoute = await import("../app/api/staff/loyalty/delete/route.ts");
 const { default: processRevocations } = await import("../netlify/functions/loyalty-revocations.mjs");
 
 function request(path, body, token = "staff-token") {
@@ -59,7 +60,7 @@ function request(path, body, token = "staff-token") {
 
 function scenario(context, options = {}) {
   const state = { authenticated: true, staff: true, exists: false, cooldown: false, patchFails: false,
-    revokeFails: false, revocations: [], finished: [], stamps: 0, calls: [], ...options };
+    revokeFails: false, revocations: [], finished: [], stamps: 0, deleted: false, calls: [], ...options };
   state.client = {
     from(table) {
       assert.equal(table, "staff_users");
@@ -83,6 +84,13 @@ function scenario(context, options = {}) {
         data: { id: cardId, wallet_object_id: objectId, stamps: state.stamps, version: 1, token: cardId },
       };
       if (name === "finish_loyalty_sync") return { data: args.p_success };
+      if (name === "delete_loyalty_card") {
+        if (state.deleteBusy) return { error: { code: "40001" } };
+        if (state.deleted) return { error: { code: "P0002" } };
+        state.deleted = true;
+        return { data: { wallet_object_id: objectId } };
+      }
+      if (name === "claim_loyalty_revocation") return { data: 1 };
       if (name === "claim_loyalty_revocations") return { data: state.revocations };
       if (name === "finish_loyalty_revocation") { state.finished.push(args); return { data: true }; }
       throw new Error(`RPC inattesa: ${name}`);
@@ -211,6 +219,47 @@ test("un errore PATCH lascia il timbro salvato e segnala la mancata sincronizzaz
   assert.deepEqual(await response.json(), { saved: true, synced: false, revoked: true });
   assert.equal(state.stamps, 1);
   assert.ok(state.calls.includes("finish_loyalty_sync"));
+});
+
+test("solo lo staff può eliminare la carta e disattivare il pass", async (context) => {
+  const state = scenario(context, { staff: false });
+  assert.equal((await deleteRoute.POST(request("/api/staff/loyalty/delete", { cardId }, ""))).status, 401);
+  assert.equal((await deleteRoute.POST(request("/api/staff/loyalty/delete", { cardId }))).status, 403);
+  assert.equal(state.deleted, false);
+  state.staff = true;
+  const response = await deleteRoute.POST(request("/api/staff/loyalty/delete", { cardId }));
+  assert.deepEqual(await response.json(), { deleted: true, revoked: true });
+  assert.equal(response.status, 200);
+  assert.equal(state.deleted, true);
+  assert.equal((await deleteRoute.POST(request("/api/staff/loyalty/delete", { cardId }))).status, 404);
+});
+
+test("la carta eliminata resta eliminata anche se la revoca Wallet fallisce", async (context) => {
+  const state = scenario(context, { revokeFails: true });
+  const response = await deleteRoute.POST(request("/api/staff/loyalty/delete", { cardId }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { deleted: true, revoked: false });
+  assert.equal(state.deleted, true);
+  assert.deepEqual(state.finished, [{ p_object_id: objectId, p_attempt: 1, p_success: false }]);
+});
+
+test("l'eliminazione attende una sincronizzazione in corso", async (context) => {
+  const state = scenario(context, { deleteBusy: true });
+  const response = await deleteRoute.POST(request("/api/staff/loyalty/delete", { cardId }));
+  assert.equal(response.status, 409);
+  assert.equal(state.deleted, false);
+  assert.ok(!state.calls.includes("claim_loyalty_revocation"));
+});
+
+test("configurazione Wallet assente non impedisce l'eliminazione", async (context) => {
+  const state = scenario(context);
+  const issuer = process.env.GOOGLE_WALLET_ISSUER_ID;
+  delete process.env.GOOGLE_WALLET_ISSUER_ID;
+  context.after(() => { process.env.GOOGLE_WALLET_ISSUER_ID = issuer; });
+  const response = await deleteRoute.POST(request("/api/staff/loyalty/delete", { cardId }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { deleted: true, revoked: false });
+  assert.equal(state.deleted, true);
 });
 
 test("la funzione programmata registra gli errori di revoca e segnala il fallimento", async (context) => {

@@ -93,6 +93,12 @@ Il link è riservato e va consegnato soltanto al cliente verificato. La
 sostituzione conserva saldo e storico, cambia identificativo e mette in coda
 la disattivazione della vecchia carta; un errore viene mostrato allo staff.
 Una carta sul dispositivo non prova da sola il saldo: controllare il CRM.
+Lo staff può eliminare definitivamente la carta, i timbri e il relativo
+storico, dopo conferma: cliente e prenotazioni restano, e lo stesso numero
+può richiedere una nuova carta. Il pass Wallet viene disattivato; se la
+disattivazione non riesce, resta nella coda revoche e lo staff viene avvisato.
+Se una sincronizzazione interrotta impedisce l'eliminazione, usare
+**Risincronizza** e riprovare.
 
 La conservazione dei clienti con carta considera l'attività più recente tra
 ultima prenotazione, creazione della carta e ultimo evento fedeltà. Dopo 24
@@ -126,8 +132,9 @@ la disattivazione non equivale alla cancellazione dai sistemi Google.
    l'eventuale limite di dimensione delle variabili: 4 KB complessivi in
    modalità compatibilità Lambda; non vale per il runtime Functions attuale
    secondo la [documentazione Netlify](https://docs.netlify.com/build/functions/environment-variables/).
-6. La migrazione `20261230155000_loyalty_cards.sql` e il codice vanno
-   pubblicati insieme soltanto con autorizzazione. La funzione programmata
+6. Le migrazioni `20261230155000_loyalty_cards.sql` e
+   `20261230233000_delete_loyalty_card.sql` e il codice vanno pubblicati
+   insieme soltanto con autorizzazione. La funzione programmata
    viene eseguita solo sui deploy pubblicati; controllare i suoi esiti e la
    coda revoche. Far revisionare al titolare l'informativa privacy aggiornata.
 

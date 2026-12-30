@@ -10,7 +10,7 @@ const origins = new Set([
   "https://lacantinadeibriganti.netlify.app",
 ]);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-type Action = "stamp" | "redeem" | "link" | "sync" | "replace";
+type Action = "stamp" | "redeem" | "link" | "sync" | "replace" | "delete";
 
 export function reply(body: unknown, status = 200) {
   return Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -103,6 +103,22 @@ export async function staffPost(request: Request, action: Action) {
     const staff = await client.from("staff_users").select("user_id").eq("user_id", user.data.user.id).maybeSingle();
     if (staff.error) throw staff.error;
     if (!staff.data) return reply({ error: "forbidden" }, 403);
+    if (action === "delete") {
+      const result = await client.rpc("delete_loyalty_card", { p_card_id: id, p_staff_user_id: user.data.user.id });
+      if (result.error) {
+        if (result.error.code === "P0002") return reply({ error: "not_found" }, 404);
+        if (result.error.code === "40001") return reply({ error: "busy" }, 409);
+        throw result.error;
+      }
+      if (!result.data || typeof result.data.wallet_object_id !== "string") throw new Error("Risposta carta non valida");
+      let revoked = false;
+      try {
+        revoked = await revokeCard(client, result.data.wallet_object_id, loyaltyConfig());
+      } catch {
+        console.error("Carta fedeltà: configurazione revoca Wallet non disponibile.");
+      }
+      return reply({ deleted: true, revoked });
+    }
     const config = loyaltyConfig();
     if (action === "sync" && readOnly) return reply({ threshold: config.stamps });
     if (action === "link") {
