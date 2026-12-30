@@ -10,6 +10,7 @@ import { MESSAGE_TEMPLATES, renderMessageTemplate, withBookingManagementDetails 
 import NotificationsPanel from "./notifications-panel";
 import ReservationActivity from "./reservation-activity";
 import BookingControls from "./booking-controls";
+import LoyaltyPanel from "./loyalty-panel";
 import { isServiceOpenOnDate } from "../../lib/public-booking";
 import type { Availability } from "../../lib/public-booking";
 import {
@@ -540,6 +541,7 @@ export default function StaffPage() {
                 <div className={styles.panelHead}><div><h2>{selectedCustomer.name}</h2><p className={styles.muted}>{selectedCustomer.phone}{selectedCustomer.email ? ` · ${selectedCustomer.email}` : ""}</p></div><button className={styles.secondaryButton} disabled={closedService} onClick={() => { setTab("sala"); setBooking({ customer: selectedCustomer }); }}>Nuova prenotazione</button></div>
                 <div className={styles.miniStats}><Stat label="Visite" value={selectedCustomerStats?.visits ?? 0} /><Stat label="Coperti accolti" value={selectedCustomerStats?.covers ?? 0} /><Stat label="No-show" value={selectedCustomerStats?.no_shows ?? 0} /><Stat label="Prossima" value={selectedCustomerStats?.next_date ?? "—"} small /></div>
                 <p className={styles.customerStatsHint}>Visite e coperti accolti si aggiornano dopo “Segna arrivati”.</p>
+                <LoyaltyPanel key={selectedCustomer.id} client={client} customerId={selectedCustomer.id} />
                 <h3 className={styles.sectionTitle}>Etichette</h3>
                 <div className={styles.tags}>{CUSTOMER_TAGS.map((tag) => <button key={tag} className={selectedCustomer.tags.includes(tag) ? styles.tagActive : ""} onClick={() => saveCustomer({ tags: selectedCustomer.tags.includes(tag) ? selectedCustomer.tags.filter((item) => item !== tag) : [...selectedCustomer.tags, tag] })}>{selectedCustomer.tags.includes(tag) ? "✓ " : "+ "}{tag}</button>)}</div>
                 <h3 className={styles.sectionTitle}>Note interne</h3>

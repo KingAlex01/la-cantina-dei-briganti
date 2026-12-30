@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "menu:check": "node scripts/sync-menu.mjs",
-    "menu:publish": "node --env-file=.env.local scripts/sync-menu.mjs --publish"
+    "menu:publish": "node --env-file=.env.local scripts/sync-menu.mjs --publish",
+    "loyalty:check": "node --env-file=.env.local scripts/create-loyalty-class.mjs --check",
+    "loyalty:publish": "node --env-file=.env.local scripts/create-loyalty-class.mjs --publish"
   },
   "dependencies": {
     "@fontsource/fraunces": "^5.3.0",

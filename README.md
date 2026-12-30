@@ -70,6 +70,73 @@ node --test scripts/languages.test.mjs scripts/public-booking.test.mjs
 Questa modifica del 9 ottobre 2026 è locale: richiede una pubblicazione
 separata per apparire sul sito online.
 
+## Carta fedeltà Google Wallet
+
+La pagina `/carta` permette di richiedere la **Fidelity Card**. Lo staff
+verifica l'identità e confronta il codice breve sul pass con quello nella
+scheda cliente prima di aggiungere un timbro o riscattare un dessert. Per
+impostazione iniziale occorrono sei timbri e devono trascorrere 12 ore tra
+due timbri. Le due soglie si configurano con `LOYALTY_STAMPS_FOR_REWARD` e
+`LOYALTY_STAMP_COOLDOWN_HOURS`; usare gli stessi valori su tutte le istanze.
+L'iscrizione non verifica automaticamente il numero di telefono: chi conosce
+un numero potrebbe iscriverlo o scoprire che è già iscritto. Lo staff deve
+verificare il cliente anche quando sostituisce la carta o consegna un link.
+
+Il database è la fonte di verità. Un errore Wallet non annulla un timbro o
+premio salvato: la scheda mostra l'errore e offre **Risincronizza**. Se una
+risposta si interrompe, ricaricare la scheda prima di ripetere l'operazione.
+Una richiesta Google molto ritardata potrebbe arrivare dopo un aggiornamento
+successivo: il lease non garantisce l'ordine di elaborazione esterno. In caso
+di saldo discordante, verificare il database; se non compare il pulsante di
+risincronizzazione perché non è registrato un errore, contattare il tecnico.
+Il link è riservato e va consegnato soltanto al cliente verificato. La
+sostituzione conserva saldo e storico, cambia identificativo e mette in coda
+la disattivazione della vecchia carta; un errore viene mostrato allo staff.
+Una carta sul dispositivo non prova da sola il saldo: controllare il CRM.
+
+La conservazione dei clienti con carta considera l'attività più recente tra
+ultima prenotazione, creazione della carta e ultimo evento fedeltà. Dopo 24
+mesi senza attività il database elimina scheda, carta ed eventi. Per i
+clienti senza carta restano le regole precedenti. Un trigger accoda
+l'identificativo Wallet senza una chiave esterna: la funzione programmata
+`loyalty-revocations` tenta la disattivazione fino a cinque volte. Gli errori
+rimangono nella tabella `loyalty_wallet_revocations`, leggibile dallo staff;
+se i tentativi sono esauriti, verificare e gestire manualmente la revoca.
+Google indica che gli oggetti Wallet non possono essere eliminati tramite API:
+la disattivazione non equivale alla cancellazione dai sistemi Google.
+
+### Configurazione
+
+1. Nella Google Wallet Business Console creare un issuer, abilitare l'API
+   Wallet in Google Cloud, creare un service account e autorizzarlo con ruolo
+   Developer nella console Wallet. Non condividere la chiave privata.
+2. Inserire in `web/.env.local` le variabili indicate in `web/.env.example`:
+   ID issuer, suffisso classe, email del service account, chiave PEM con
+   ritorni a capo `\n`, soglia e cooldown. Le chiavi sono solo lato server.
+3. Da `web/`, usare `npm run loyalty:check` per controllare la configurazione;
+   `npm run loyalty:publish` crea o aggiorna la classe presso Google e va
+   eseguito solo dopo autorizzazione. I due asset
+   `web/public/wallet/logo-square.png` e `web/public/wallet/logo-wide.png`
+   devono essere raggiungibili online prima di lanciare `loyalty:publish`.
+4. In demo mode i pass riportano `[TEST ONLY]` e sono destinati ai tester
+   abilitati. Prima della distribuzione serve l'accesso alla pubblicazione
+   Google e una prova effettiva del salvataggio, concordata con il titolare.
+5. Aggiungere le variabili a Netlify con scope Functions quando disponibile;
+   un nuovo deploy è necessario dopo la modifica. Verificare nel pannello
+   l'eventuale limite di dimensione delle variabili: 4 KB complessivi in
+   modalità compatibilità Lambda; non vale per il runtime Functions attuale
+   secondo la [documentazione Netlify](https://docs.netlify.com/build/functions/environment-variables/).
+6. La migrazione `20261230155000_loyalty_cards.sql` e il codice vanno
+   pubblicati insieme soltanto con autorizzazione. La funzione programmata
+   viene eseguita solo sui deploy pubblicati; controllare i suoi esiti e la
+   coda revoche. Far revisionare al titolare l'informativa privacy aggiornata.
+
+Verifiche locali: `node --test scripts/*.test.mjs`, `npm run lint`,
+`npm run build`; `supabase/verify_loyalty_cards.sql` va eseguito come
+`postgres` soltanto su un database locale aggiornato e termina con `ROLLBACK`.
+`web/scripts/verify-customer-management.mjs` include anche tale verifica nel
+database PGlite isolato. I test simulano Google e non inviano email.
+
 ## Primo accesso staff
 
 Il primo account staff è stato invitato tramite Supabase. Aprire l’email di

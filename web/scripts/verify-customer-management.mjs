@@ -279,6 +279,10 @@ try {
     await db.query("delete from public.reservations where id=$1",[event.reservation_id]);
     assert.equal((await one("select count(*)::integer as count from public.reservation_customer_events where id=$1",[event.id])).count,0);
   });
+  await check("carta fedeltà, conservazione e revoche", async () => {
+    const sql = await readFile(path.join(root, "supabase/verify_loyalty_cards.sql"), "utf8");
+    await db.exec(sql);
+  });
   console.log(`${checks} gruppi di verifiche PostgreSQL completati. Nessun dato remoto o email.`);
 } catch (error) {
   console.error(error);
